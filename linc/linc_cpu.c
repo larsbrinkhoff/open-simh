@@ -1053,6 +1053,7 @@ static void cpu_interrupt(void)
 /* Update the panel in between SIMH commands and before running. */
 void cpu_update_panel(void)
 {
+  panel_send(PANEL_ON_OFF,               1);
   panel_send(PANEL_INSTRUCTION,          C);
   panel_send(PANEL_RELAYS,               R);
   panel_send(PANEL_INSTRUCTION_LOCATION, P);

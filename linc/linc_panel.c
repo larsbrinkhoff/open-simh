@@ -244,7 +244,7 @@ void
 panel_flush(void)
 {
   t_stat stat;
-  if (panel_length == 0)
+  if (panel_proc == NULL || panel_length == 0)
     return;
   stat = sim_subprocess_write(panel_proc, panel_buffer, panel_length);
   panel_length = 0;
@@ -686,6 +686,15 @@ panel_fgets(char *cptr, int32 n, FILE *f)
 }
 #endif
 
+static void
+panel_reset_strobe(void)
+{
+  unsigned u;
+  memset(panel_state_strobe, 0, sizeof panel_state_strobe);
+  for (u = 0; u < PANEL_ITEMS; u++)
+    panel_state_strobe[u] = TRUE;
+}
+
 static t_stat
 panel_reset(DEVICE *dptr)
 {
@@ -703,6 +712,7 @@ panel_reset(DEVICE *dptr)
   }
 
   memset(panel_state, 0, sizeof panel_state);
+  panel_reset_strobe();
   *panel_cmd = 0;
 #ifdef HAVE_READLINE
   rl_set_keyboard_input_timeout(10000);
@@ -743,8 +753,8 @@ panel_attach(UNIT *uptr, CONST char *cptr)
 static t_stat
 panel_detach(UNIT *uptr)
 {
-  panel_send(PANEL_ON_OFF, 0);
-  panel_send(PANEL_HELLO, 0);
+  panel_send_buffered(PANEL_ON_OFF, 0);
+  panel_send_buffered(PANEL_HELLO, 0);
   panel_flush();
   sim_os_ms_sleep(10);
 
