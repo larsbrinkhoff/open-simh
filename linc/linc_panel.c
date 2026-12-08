@@ -600,42 +600,6 @@ panel_svc(UNIT *uptr)
   return SCPE_OK;
 }
 
-static char *
-panel_getchar(FILE *f, char *cptr)
-{
-  t_stat ch, stat;
-
-  ch = sim_poll_kbd();
-
-  if ((ch & SCPE_KFLAG) == 0 || (ch & SCPE_BREAK) != 0) {
-    sim_os_ms_sleep(10);
-    return cptr;
-  }
-
-  ch &= SCPE_KMASK;
-  switch (ch) {
-  case '\b':
-  case 0177:
-     stat = sim_putchar('\b');
-     stat = sim_putchar(' ');
-     stat = sim_putchar('\b');
-     return --cptr;
-  case '\r':
-  case '\n':
-    stat = sim_putchar('\r');
-    stat = sim_putchar('\n');
-    *cptr = 0;
-    return NULL;
-  }
-
-  stat = sim_putchar(ch);
-  if (stat != SCPE_OK)
-    sim_messagef(stat, "Error echoing character.");
-
-  *cptr++ = ch;
-  return cptr;
-}
-
 #ifdef HAVE_READLINE
 static int
 panel_event_hook(void)
@@ -653,9 +617,50 @@ panel_event_hook(void)
 }
 #else
 static char *
+panel_getchar(FILE *f, char *buf, int32 n, char *cursor)
+{
+  t_stat ch, stat;
+
+  ch = sim_poll_kbd();
+
+  if ((ch & SCPE_KFLAG) == 0 || (ch & SCPE_BREAK) != 0) {
+    sim_os_ms_sleep(10);
+    return cursor;
+  }
+
+  ch &= SCPE_KMASK;
+  switch (ch) {
+  case '\b':
+  case 0177:
+    if (cursor > buf) {
+      stat = sim_putchar('\b');
+      stat = sim_putchar(' ');
+      stat = sim_putchar('\b');
+      cursor--;
+    }
+    return cursor;
+  case '\r':
+  case '\n':
+    stat = sim_putchar('\r');
+    stat = sim_putchar('\n');
+    *cursor = 0;
+    return NULL;
+  }
+
+  stat = sim_putchar(ch);
+  if (stat != SCPE_OK)
+    sim_messagef(stat, "Error echoing character.");
+
+  if (cursor > buf + n - 1)
+    cursor = buf + n - 1;
+  *cursor++ = ch;
+  return cursor;
+}
+
+static char *
 panel_fgets(char *cptr, int32 n, FILE *f)
 {
-  char *data = cptr;
+  char *cursor = cptr;
 
   fflush(stdout);
   cpu_update_panel();
@@ -663,21 +668,21 @@ panel_fgets(char *cptr, int32 n, FILE *f)
   /* Non blocking read from SIMH console. */
   sim_ttrun();
 
-  while (n > 0) {
+  while (cursor < cptr + n) {
     panel_svc(&panel_unit);
     if (*panel_cmd != 0) {
-       strncpy(data, panel_cmd, n);
+       strncpy(cptr, panel_cmd, n);
        *panel_cmd = 0;
        break;
     }
-    cptr = panel_getchar(f, cptr);
-    if (cptr == NULL)
+    cursor = panel_getchar(f, cptr, n, cursor);
+    if (cursor == NULL)
       break;
   }
 
   sim_ttcmd();
 
-  return data;
+  return cptr;
 }
 #endif
 
